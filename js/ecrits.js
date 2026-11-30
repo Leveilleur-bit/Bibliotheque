@@ -60,6 +60,13 @@ function parCycles(liste) {
   liste.forEach(e => { const c = e.cycle || e.serie || "Autres écrits"; if (!m.has(c)) m.set(c, []); m.get(c).push(e); });
   return [...m].map(([nom, livres]) => ({ nom, livres, note: (livres.find(x => x.cycleNote) || {}).cycleNote || "" }));
 }
+// au-dessus des cycles, l'univers qui les rassemble (ex. Les Chroniques d'Ambroise)
+function parUnivers(liste) {
+  const m = new Map();
+  liste.forEach(e => { const u = e.univers || ""; if (!m.has(u)) m.set(u, []); m.get(u).push(e); });
+  return [...m].map(([nom, livres]) => ({ nom, cycles: parCycles(livres), note: (livres.find(x => x.universNote) || {}).universNote || "" }));
+}
+const enteteUnivers = u => u.nom ? `<div class="univers-tete"><h2 class="univers-titre">${esc(u.nom)}</h2>${u.note ? `<p class="doux petit">${esc(u.note)}</p>` : ""}<p class="doux petit">${pluriel(u.cycles.length, "cycle")}</p></div>` : "";
 const enteteCycle = (c, seul) => seul ? "" : `<div class="cycle-tete"><h3 class="cycle-titre">${esc(c.nom)}</h3>${c.note ? `<p class="doux petit">${esc(c.note)}</p>` : ""}</div>`;
 
 function vueEcrits() {
@@ -84,9 +91,9 @@ function vueEcrits() {
         ? `<button class="dos-ecrit${sel}" data-act="choisir-ecrit" data-id="${esc(e.id)}" aria-label="${esc(etiquette)}" aria-pressed="${!!sel}"><img src="${esc(e.dos)}" alt="" onerror="couvEcritKO(this)"></button>`
         : `<button class="dos-ecrit dos-maison${sel}" data-act="choisir-ecrit" data-id="${esc(e.id)}" aria-label="${esc(etiquette)}" aria-pressed="${!!sel}"><span>${esc(e.titre)}</span></button>`;
     };
-    const cycles = parCycles(ordre);
-    const rayons = cycles.map(c => `${enteteCycle(c, cycles.length < 2)}
-    <div class="biblio-ecrits"><div class="dos-rang" role="list">${c.livres.map(dosDe).join("")}</div></div>`).join("");
+    const univers = parUnivers(ordre);
+    const rayons = univers.map(u => enteteUnivers(u) + u.cycles.map(c => `${enteteCycle(c, univers.length < 2 && u.cycles.length < 2)}
+    <div class="biblio-ecrits"><div class="dos-rang" role="list">${c.livres.map(dosDe).join("")}</div></div>`).join("")).join("");
     return `${bascule}
     ${rayons}
     <p class="doux petit legende-etagere">Les livres sont rangés dans l'ordre de lecture de chaque cycle. Touche un dos pour le sortir du rayon.</p>
@@ -95,7 +102,7 @@ function vueEcrits() {
   return `
     <p class="intro">Les livres que tu écris avec Claude, à lire ou à écouter comme de vrais livres.</p>
     ${bascule}
-    ${parCycles(liste).map((c, _, tous) => `${enteteCycle(c, tous.length < 2)}<div class="liste">${c.livres.map(e => carteEcrit(e, lecture)).join("")}</div>`).join("")}`;
+    ${parUnivers(liste).map((u, _, tous) => enteteUnivers(u) + u.cycles.map(c => `${enteteCycle(c, tous.length < 2 && u.cycles.length < 2)}<div class="liste">${c.livres.map(e => carteEcrit(e, lecture)).join("")}</div>`).join("")).join("")}`;
 }
 
 function carteEcrit(e, lecture, toujoursOuvert) {

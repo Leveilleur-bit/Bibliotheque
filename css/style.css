@@ -560,6 +560,10 @@ body.en-lecture { overflow: hidden; }
 .dos-maison { width: calc(var(--h) * .057); background: linear-gradient(90deg, #142238, #24375a 50%, #142238); display: flex; align-items: center; justify-content: center; }
 .dos-maison span { writing-mode: vertical-rl; transform: rotate(180deg); font-family: var(--display); color: #f0dcaa; font-size: .7rem; white-space: nowrap; overflow: hidden; max-height: 80%; }
 
+.univers-tete { margin: 1.4rem 0 .2rem; text-align: center; }
+.univers-titre { margin: 0; font-family: var(--display); font-size: 1.45rem; letter-spacing: .06em; color: var(--accent, #e0c377); }
+.univers-tete p { margin: .15rem 0 0; }
+.univers-tete::after { content: ""; display: block; width: 4rem; height: 1px; margin: .5rem auto 0; background: currentColor; opacity: .35; }
 .cycle-tete { margin: 1.2rem 0 .4rem; text-align: center; }
 .cycle-titre { margin: 0; font-family: var(--display); font-size: 1.15rem; letter-spacing: .04em; color: var(--accent, #e0c377); }
 .cycle-tete p { margin: .2rem 0 0; }
