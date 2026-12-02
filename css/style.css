@@ -545,7 +545,7 @@ body.en-lecture { overflow: hidden; }
 
 /* ---------- Écrits : la bibliothèque (dos illustrés, en ordre de lecture) ---------- */
 .biblio-ecrits {
-  --h: min(calc((100vw - 64px) * 1.3), 62vh, 600px);
+  --hmax: min(calc((100vw - 64px) * 1.3), 62vh, 600px); --h: var(--hmax);
   padding: 22px 8px 0; border-radius: 10px; margin-top: 6px;
   background: linear-gradient(rgba(20,12,8,.55), rgba(20,12,8,.75));
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), inset 0 10px 30px rgba(0,0,0,.55);

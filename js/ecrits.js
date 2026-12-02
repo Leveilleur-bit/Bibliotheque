@@ -69,6 +69,9 @@ function parUnivers(liste) {
 const enteteUnivers = u => u.nom ? `<div class="univers-tete"><h2 class="univers-titre">${esc(u.nom)}</h2>${u.note ? `<p class="doux petit">${esc(u.note)}</p>` : ""}<p class="doux petit">${pluriel(u.cycles.length, "cycle")}</p></div>` : "";
 const enteteCycle = (c, seul) => seul ? "" : `<div class="cycle-tete"><h3 class="cycle-titre">${esc(c.nom)}</h3>${c.note ? `<p class="doux petit">${esc(c.note)}</p>` : ""}</div>`;
 
+// largeur/hauteur d'un dos, pour que tout un rayon tienne dans l'écran
+const ratioDos = e => !e.dos ? .057 : /fresque/.test(e.dos) ? .075 : /dos-(noyee|cloche|kerlaouen|comptes)/.test(e.dos) ? .057 : .133;
+
 function vueEcrits() {
   const ordre = ecrits().slice();
   if (!ordre.length) return `<div class="vide">Aucun écrit pour l'instant. Quand tu écris un livre avec Claude, demande-lui de l'ajouter ici.</div>`;
@@ -93,7 +96,7 @@ function vueEcrits() {
     };
     const univers = parUnivers(ordre);
     const rayons = univers.map(u => enteteUnivers(u) + u.cycles.map(c => `${enteteCycle(c, univers.length < 2 && u.cycles.length < 2)}
-    <div class="biblio-ecrits"><div class="dos-rang" role="list">${c.livres.map(dosDe).join("")}</div></div>`).join("")).join("");
+    <div class="biblio-ecrits" style="--h:min(var(--hmax), calc((100vw - 64px) / ${c.livres.reduce((t, e) => t + ratioDos(e), 0).toFixed(3)}))"><div class="dos-rang" role="list">${c.livres.map(dosDe).join("")}</div></div>`).join("")).join("");
     return `${bascule}
     ${rayons}
     <p class="doux petit legende-etagere">Les livres sont rangés dans l'ordre de lecture de chaque cycle. Touche un dos pour le sortir du rayon.</p>

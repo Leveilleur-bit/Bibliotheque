@@ -1,7 +1,7 @@
 {
-  "version": "72",
-  "date": "2026-12-01",
+  "version": "73",
+  "date": "2026-12-02",
   "nouveautes": [
-    "Correctif : l'appli ne se mettait plus à jour (fichiers renommés oubliés dans le cache hors-ligne)"
+    "Écrits : chaque rayon tient dans l'écran (la page ne débordait plus à droite à cause des 7 dos des Veilleurs) ; mises à jour de l'appli rétablies"
   ]
 }
