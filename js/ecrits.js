@@ -20,7 +20,7 @@ function mdEnHTML(md) {
     .replace(/\n/g, "<br>");
   return String(md || "").replace(/\r/g, "").split(/\n{2,}/).map(b => b.trim()).filter(Boolean).map(b => {
     if (/^#{1,6}\s/.test(b)) return `<h3>${enLigne(b.replace(/^#+\s*/, ""))}</h3>`;
-    if (/^(\*\s*){3,}$|^-{3,}$|^_{3,}$/.test(b)) return `<p class="ornement" aria-hidden="true">❦</p>`;
+    if (/^(\\?\*\s*){3,}$|^-{3,}$|^_{3,}$/.test(b)) return `<p class="ornement" aria-hidden="true">❦</p>`;
     // citation ou vers : les lignes « > » vides séparent les vers, pas des paragraphes
     if (/^>/.test(b)) return `<blockquote>${enLigne(b.replace(/^>\s?/gm, "").replace(/\n{2,}/g, "\n").trim())}</blockquote>`;
     return `<p>${enLigne(b)}</p>`;
@@ -36,7 +36,7 @@ function livreFini(e, pos) {
   if (pos.fini) return true;
   if (pos.c < n - 1) return false;
   if ((pos.y || 0) >= 0.97) return true;
-  const paras = String(e.chapitres[n - 1].texte || "").split(/\n\s*\n/).filter(t => t.trim() && !/^(❦|-{3,}|\*{3,})$/.test(t.trim())).length;
+  const paras = String(e.chapitres[n - 1].texte || "").split(/\n\s*\n/).filter(t => t.trim() && !/^(❦|-{3,}|(\\?\*\s*){3,})$/.test(t.trim())).length;
   return pos.p != null && pos.p >= paras - 2;   // + le titre lu en premier, avec une marge
 }
 function marquerFini(id) {
