@@ -1,7 +1,7 @@
 {
-  "version": "77",
-  "date": "2026-12-03",
+  "version": "78",
+  "date": "2026-12-05",
   "nouveautes": [
-    "Écrits : les séparateurs de scène s'affichent de nouveau en ornement (❦) au lieu de « \\* \\* \\* »"
+    "Liseuse : thème Veilleuse (fond très sombre, texte ambré), option Auto le soir (21 h–7 h) et réglage de luminosité"
   ]
 }

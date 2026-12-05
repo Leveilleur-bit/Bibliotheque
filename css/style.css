@@ -489,6 +489,10 @@ body.en-lecture { overflow: hidden; }
 .lis-reglages { display: grid; gap: 8px; padding: 10px 16px; background: var(--lis-barre); border-bottom: 1px solid color-mix(in srgb, var(--lis-texte) 12%, transparent); }
 .lis-ligne { display: flex; align-items: center; gap: 10px; color: var(--lis-doux); font-size: .9rem; }
 .lis-pastille { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--lis-texte) 30%, transparent); }
+.liseuse[data-theme="veilleuse"] { --lis-fond: #0a0705; --lis-texte: #c4a068; --lis-doux: #78623f; --lis-or: #b0803a; --lis-barre: rgba(10,7,5,.95); }
+.lis-voile { position: fixed; inset: 0; z-index: 30; pointer-events: none; background: #000; opacity: var(--voile, 0); transition: opacity .15s; }
+.lis-lum { flex: 1; min-width: 0; accent-color: var(--lis-or); }
+.lis-pastille[data-t="veilleuse"] { background: #0a0705; box-shadow: inset 0 0 0 5px #c4a068; }
 .lis-pastille[data-t="papier"] { background: #fbfaf6; } .lis-pastille[data-t="sepia"] { background: #f4ead5; } .lis-pastille[data-t="nuit"] { background: #15120f; }
 .lis-defil { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .lis-page { max-width: 36em; margin: 0 auto; padding: 28px 22px calc(40px + env(safe-area-inset-bottom, 0px));
@@ -567,3 +571,5 @@ body.en-lecture { overflow: hidden; }
 .cycle-tete { margin: 1.2rem 0 .4rem; text-align: center; }
 .cycle-titre { margin: 0; font-family: var(--display); font-size: 1.15rem; letter-spacing: .04em; color: var(--accent, #e0c377); }
 .cycle-tete p { margin: .2rem 0 0; }
+.liseuse[data-theme="nuit"] .lis-couverture { filter: brightness(.7); }
+.liseuse[data-theme="veilleuse"] .lis-couverture { filter: brightness(.45) sepia(.4); }

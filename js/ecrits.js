@@ -193,8 +193,11 @@ function ouvrirLiseuse(id, chapitre, defil, ecouter) {
 function appliquerReglages() {
   if (!liseuse) return;
   const r = lireLecture().reglages;
-  liseuse.el.dataset.theme = r.theme;
+  const h = new Date().getHours(), soir = h >= 21 || h < 7;
+  // « Auto le soir » : de 21 h à 7 h la liseuse passe d'elle-même en veilleuse
+  liseuse.el.dataset.theme = r.auto && soir && !["nuit", "veilleuse"].includes(r.theme) ? "veilleuse" : r.theme;
   liseuse.el.style.setProperty("--taille", r.taille + "px");
+  liseuse.el.style.setProperty("--voile", String(1 - Math.min(1, Math.max(0.3, Number(r.lum) || 1))));
 }
 
 function afficherChapitre(y = 0) {
@@ -203,6 +206,7 @@ function afficherChapitre(y = 0) {
   const dernier = liseuse.c === n - 1;
   const prevus = Number(e.chapitresPrevus) || n;
   liseuse.el.innerHTML = `
+    <div class="lis-voile" aria-hidden="true"></div>
     <div class="lis-barre">
       <button class="lis-btn" data-lis="fermer" aria-label="Fermer la liseuse">✕</button>
       <span class="lis-titre">${esc(e.titre)}</span>
@@ -218,7 +222,11 @@ function afficherChapitre(y = 0) {
       <div class="lis-ligne">Couleurs
         <button class="lis-pastille" data-lis="theme" data-t="papier" aria-label="Papier blanc"></button>
         <button class="lis-pastille" data-lis="theme" data-t="sepia" aria-label="Sépia"></button>
-        <button class="lis-pastille" data-lis="theme" data-t="nuit" aria-label="Nuit"></button></div>
+        <button class="lis-pastille" data-lis="theme" data-t="nuit" aria-label="Nuit"></button>
+        <button class="lis-pastille" data-lis="theme" data-t="veilleuse" aria-label="Veilleuse : fond très sombre, texte ambré, sans lumière bleue"></button>
+        <button class="lis-choix${lireLecture().reglages.auto ? " actif" : ""}" data-lis="auto">Auto le soir</button></div>
+      <div class="lis-ligne">Luminosité
+        <input class="lis-lum" type="range" min="30" max="100" step="5" value="${Math.round(100 * (Number(lireLecture().reglages.lum) || 1))}" aria-label="Luminosité de la page"></div>
       <div class="lis-ligne">Voix <select class="lis-voix" aria-label="Voix de lecture">${optionsVoix()}</select></div>
       ${"speechSynthesis" in window ? `
       <div class="lis-ligne lis-timbre">Timbre
@@ -286,6 +294,7 @@ function afficherChapitre(y = 0) {
     majProgres();
   });
   liseuse.el.querySelector(".lis-voix")?.addEventListener("change", ev => choisirVoix(ev.target.value));
+  liseuse.el.querySelector(".lis-lum")?.addEventListener("input", ev => { const l = lireLecture(); l.reglages.lum = Number(ev.target.value) / 100; ecrireLecture(l); appliquerReglages(); });
   liseuse.el.onclick = ev => {
     const para = audio.actif && ev.target.closest(".lis-texte > *");
     if (para) { const k = audio.phrases.findIndex(x => x.el === para); if (k >= 0) { arreterVoix(); audio.i = k; jouer(); } return; }
@@ -299,6 +308,7 @@ function afficherChapitre(y = 0) {
       case "moins": l.reglages.taille = Math.max(15, l.reglages.taille - 1); ecrireLecture(l); appliquerReglages(); return;
       case "plus": l.reglages.taille = Math.min(28, l.reglages.taille + 1); ecrireLecture(l); appliquerReglages(); return;
       case "theme": l.reglages.theme = b.dataset.t; ecrireLecture(l); appliquerReglages(); return;
+      case "auto": l.reglages.auto = !l.reglages.auto; ecrireLecture(l); b.classList.toggle("actif", !!l.reglages.auto); appliquerReglages(); return;
       case "prec": arreterVoix(); liseuse.c--; audio.i = 0; afficherChapitre(0); if (audio.joue) parler(); return;
       case "suiv": arreterVoix(); liseuse.c++; audio.i = 0; afficherChapitre(0); if (audio.joue) parler(); return;
       case "audio": audio.actif = true; liseuse.el.querySelector(".lecteur").hidden = false; if (!audio.joue) jouer(); return;
