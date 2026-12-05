@@ -8,7 +8,7 @@
 
 const CLE_STOCKAGE = "maBibliotheque";
 const CLE_UI = "maBibliothequeUI";
-const VERSION_APPLI = "78";   // doit correspondre à version.json
+const VERSION_APPLI = "79";   // doit correspondre à version.json
 
 /* ---------- Outils ---------- */
 

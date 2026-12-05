@@ -573,3 +573,13 @@ body.en-lecture { overflow: hidden; }
 .cycle-tete p { margin: .2rem 0 0; }
 .liseuse[data-theme="nuit"] .lis-couverture { filter: brightness(.7); }
 .liseuse[data-theme="veilleuse"] .lis-couverture { filter: brightness(.45) sepia(.4); }
+
+/* Liseuse en pages : une colonne = une page */
+.liseuse.pagine .lis-defil { overflow: hidden; overscroll-behavior: none; }
+.liseuse.pagine .lis-page { max-width: none; margin: 0; box-sizing: border-box; column-fill: auto; padding-top: 18px; padding-bottom: 6px; }
+.liseuse.pagine .lis-couverture { margin: 0 auto 18px; }
+.liseuse.pagine .lis-chapitre, .liseuse.pagine .lis-surtitre, .liseuse.pagine .ornement, .liseuse.pagine .lis-nav { break-inside: avoid; }
+.liseuse.pagine .lis-texte p { orphans: 2; widows: 2; }
+.lis-numpage { display: none; }
+.liseuse.pagine .lis-numpage { display: block; text-align: center; font-size: .75rem; color: var(--lis-doux); padding: 2px 0 calc(8px + env(safe-area-inset-bottom, 0px)); }
+.liseuse.pagine:has(.lecteur:not([hidden])) .lis-numpage { display: none; }

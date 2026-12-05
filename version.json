@@ -1,7 +1,7 @@
 {
-  "version": "78",
+  "version": "79",
   "date": "2026-12-05",
   "nouveautes": [
-    "Liseuse : thème Veilleuse (fond très sombre, texte ambré), option Auto le soir (21 h–7 h) et réglage de luminosité"
+    "Liseuse : lecture en pages (touche le bord droit ou gauche, ou balaye, pour tourner la page) ; le défilement reste disponible dans Aa"
   ]
 }

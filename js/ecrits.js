@@ -197,6 +197,9 @@ function appliquerReglages() {
   // « Auto le soir » : de 21 h à 7 h la liseuse passe d'elle-même en veilleuse
   liseuse.el.dataset.theme = r.auto && soir && !["nuit", "veilleuse"].includes(r.theme) ? "veilleuse" : r.theme;
   liseuse.el.style.setProperty("--taille", r.taille + "px");
+  const pages = r.pages !== false;   // par défaut : on tourne les pages
+  liseuse.el.classList.toggle("pagine", pages);
+  if (liseuse.mesure) requestAnimationFrame(() => liseuse.mesure());
   liseuse.el.style.setProperty("--voile", String(1 - Math.min(1, Math.max(0.3, Number(r.lum) || 1))));
 }
 
@@ -225,6 +228,9 @@ function afficherChapitre(y = 0) {
         <button class="lis-pastille" data-lis="theme" data-t="nuit" aria-label="Nuit"></button>
         <button class="lis-pastille" data-lis="theme" data-t="veilleuse" aria-label="Veilleuse : fond très sombre, texte ambré, sans lumière bleue"></button>
         <button class="lis-choix${lireLecture().reglages.auto ? " actif" : ""}" data-lis="auto">Auto le soir</button></div>
+      <div class="lis-ligne">Lecture
+        <button class="lis-choix${lireLecture().reglages.pages !== false ? " actif" : ""}" data-lis="mode" data-t="pages">Pages</button>
+        <button class="lis-choix${lireLecture().reglages.pages === false ? " actif" : ""}" data-lis="mode" data-t="defil">Défilement</button></div>
       <div class="lis-ligne">Luminosité
         <input class="lis-lum" type="range" min="30" max="100" step="5" value="${Math.round(100 * (Number(lireLecture().reglages.lum) || 1))}" aria-label="Luminosité de la page"></div>
       <div class="lis-ligne">Voix <select class="lis-voix" aria-label="Voix de lecture">${optionsVoix()}</select></div>
@@ -251,6 +257,7 @@ function afficherChapitre(y = 0) {
         <p class="lis-pied">${liseuse.c + 1} / ${n}</p>
       </article>
     </div>
+    <div class="lis-numpage" aria-live="off"></div>
     <div class="lecteur" ${audio.actif ? "" : "hidden"}>
       <div class="lecteur-info"><b>${esc(titreChapitreCourt(ch.titre))}</b><span class="lecteur-pos"></span></div>
       <div class="lecteur-progres"><span></span></div>
@@ -271,11 +278,53 @@ function afficherChapitre(y = 0) {
     </div>`;
   preparerAudio();
   const defil = liseuse.el.querySelector(".lis-defil");
+  const page = liseuse.el.querySelector(".lis-page");
   const barreProg = liseuse.el.querySelector(".lis-progres span");
-  let attente = null;
-  const majProgres = () => {
-    const max = defil.scrollHeight - defil.clientHeight;
-    const r = max > 0 ? defil.scrollTop / max : 0;
+  const numPage = liseuse.el.querySelector(".lis-numpage");
+  const pagine = () => liseuse.el.classList.contains("pagine");
+  let attente = null, W = 0;
+  const nbPages = () => Math.max(1, Math.ceil((defil.scrollWidth - 2) / (W || defil.clientWidth || 1)));
+  const pageCourante = () => Math.max(0, Math.min(nbPages() - 1, Math.round(defil.scrollLeft / (W || 1))));
+  // mise en pages : des colonnes de la largeur du texte, une colonne = une page
+  const mesure = () => {
+    if (!pagine()) { page.removeAttribute("style"); numPage.textContent = ""; page.querySelector(".lis-couverture")?.removeAttribute("style"); majProgres(); return; }
+    const taille = parseFloat(getComputedStyle(liseuse.el).getPropertyValue("--taille")) || 19;
+    W = defil.clientWidth;
+    const H = defil.clientHeight;
+    const texteW = Math.min(W - 44, taille * 34);
+    const pad = Math.max(0, (W - texteW) / 2);
+    page.style.cssText = `height:${H}px;padding-left:${pad}px;padding-right:${pad}px;column-width:${texteW}px;column-gap:${2 * pad}px`;
+    const couv = page.querySelector(".lis-couverture");
+    if (couv) couv.style.cssText = `max-height:${Math.round(H * 0.58)}px;width:auto;max-width:100%`;
+    // la dernière colonne n'atteint pas le bord : on élargit la page au nombre exact de pages
+    page.style.width = nbPages() * W + "px";
+    const r = liseuse.r || 0;
+    defil.scrollLeft = Math.round(r * (nbPages() - 1)) * W;
+    majProgres();
+  };
+  liseuse.mesure = mesure;
+  const tourner = d => {
+    const p = pageCourante() + d, n = nbPages();
+    if (p < 0) { if (liseuse.c > 0) { arreterVoix(); liseuse.c--; audio.i = 0; afficherChapitre(1); if (audio.joue) parler(); } return; }
+    if (p >= n) { const nb = (ecrits().find(x => x.id === liseuse.id)?.chapitres || []).length; if (liseuse.c < nb - 1) { arreterVoix(); liseuse.c++; audio.i = 0; afficherChapitre(0); if (audio.joue) parler(); } return; }
+    defil.scrollTo({ left: p * W, behavior: "smooth" });
+  };
+  liseuse.tourner = tourner;
+  liseuse.versPage = el => {
+    const x = el.getBoundingClientRect().left - page.getBoundingClientRect().left;
+    defil.scrollTo({ left: Math.max(0, Math.floor(x / W)) * W, behavior: "smooth" });
+  };
+  function majProgres() {
+    let r;
+    if (pagine()) {
+      const n = nbPages(), p = pageCourante();
+      r = n > 1 ? p / (n - 1) : 0;
+      numPage.textContent = `${p + 1} / ${n}`;
+    } else {
+      const max = defil.scrollHeight - defil.clientHeight;
+      r = max > 0 ? defil.scrollTop / max : 0;
+    }
+    liseuse.r = r;
     barreProg.style.width = Math.round(r * 100) + "%";
     clearTimeout(attente);
     const id = liseuse.id, c = liseuse.c;
@@ -287,18 +336,37 @@ function afficherChapitre(y = 0) {
       if (l.pos[id].c !== c) delete l.pos[id].p;
       ecrireLecture(l);
     }, 300);
-  };
-  defil.addEventListener("scroll", majProgres, { passive: true });
+  }
+  defil.addEventListener("scroll", () => { majProgres(); }, { passive: true });
+  liseuse.r = y;
   requestAnimationFrame(() => {
-    defil.scrollTop = y * (defil.scrollHeight - defil.clientHeight);
-    majProgres();
+    if (pagine()) mesure();
+    else { defil.scrollTop = y * (defil.scrollHeight - defil.clientHeight); majProgres(); }
   });
+  page.querySelectorAll("img").forEach(i => i.addEventListener("load", () => pagine() && mesure()));
+  document.fonts?.ready.then(() => { if (liseuse && liseuse.el.contains(defil) && pagine()) mesure(); });
+  if ("ResizeObserver" in window) new ResizeObserver(() => { if (pagine()) mesure(); }).observe(defil);
+  // balayage horizontal = tourner la page
+  let toucheX = null, toucheY = 0;
+  defil.addEventListener("touchstart", ev => { toucheX = ev.touches[0].clientX; toucheY = ev.touches[0].clientY; }, { passive: true });
+  defil.addEventListener("touchend", ev => {
+    if (toucheX == null || !pagine()) return;
+    const dx = ev.changedTouches[0].clientX - toucheX, dy = ev.changedTouches[0].clientY - toucheY;
+    toucheX = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { liseuse.balaye = Date.now(); tourner(dx < 0 ? 1 : -1); }
+  }, { passive: true });
   liseuse.el.querySelector(".lis-voix")?.addEventListener("change", ev => choisirVoix(ev.target.value));
   liseuse.el.querySelector(".lis-lum")?.addEventListener("input", ev => { const l = lireLecture(); l.reglages.lum = Number(ev.target.value) / 100; ecrireLecture(l); appliquerReglages(); });
   liseuse.el.onclick = ev => {
     const para = audio.actif && ev.target.closest(".lis-texte > *");
     if (para) { const k = audio.phrases.findIndex(x => x.el === para); if (k >= 0) { arreterVoix(); audio.i = k; jouer(); } return; }
     const b = ev.target.closest("[data-lis]");
+    if (!b && pagine() && ev.target.closest(".lis-defil") && Date.now() - (liseuse.balaye || 0) > 400) {
+      const z = liseuse.el.querySelector(".lis-reglages");
+      if (!z.hidden) { z.hidden = true; return; }
+      tourner(ev.clientX < defil.clientWidth * 0.35 ? -1 : 1);
+      return;
+    }
     if (!b) return;
     const l = lireLecture();
     switch (b.dataset.lis) {
@@ -308,6 +376,8 @@ function afficherChapitre(y = 0) {
       case "moins": l.reglages.taille = Math.max(15, l.reglages.taille - 1); ecrireLecture(l); appliquerReglages(); return;
       case "plus": l.reglages.taille = Math.min(28, l.reglages.taille + 1); ecrireLecture(l); appliquerReglages(); return;
       case "theme": l.reglages.theme = b.dataset.t; ecrireLecture(l); appliquerReglages(); return;
+      case "mode": l.reglages.pages = b.dataset.t === "pages"; ecrireLecture(l); appliquerReglages();
+        { const r0 = liseuse.r || 0; afficherChapitre(r0); liseuse.el.querySelector(".lis-reglages").hidden = false; } return;
       case "auto": l.reglages.auto = !l.reglages.auto; ecrireLecture(l); b.classList.toggle("actif", !!l.reglages.auto); appliquerReglages(); return;
       case "prec": arreterVoix(); liseuse.c--; audio.i = 0; afficherChapitre(0); if (audio.joue) parler(); return;
       case "suiv": arreterVoix(); liseuse.c++; audio.i = 0; afficherChapitre(0); if (audio.joue) parler(); return;
@@ -409,7 +479,8 @@ function parler() {
   const voix = voixFrancaises();
   const choisie = voix.find(v => v.name === lireLecture().reglages.voix) || voix[0];
   majLecteur();
-  cur.el.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (liseuse && liseuse.el.classList.contains("pagine") && liseuse.versPage) liseuse.versPage(cur.el);
+  else cur.el.scrollIntoView({ block: "center", behavior: "smooth" });
   const dire = k => {
     if (jeton !== audio.jeton || !audio.joue) return;
     if (k >= morceaux.length) return suivantAudio();
