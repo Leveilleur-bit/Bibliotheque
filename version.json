@@ -1,7 +1,7 @@
 {
-  "version": "79",
-  "date": "2026-12-05",
+  "version": "80",
+  "date": "2026-12-10",
   "nouveautes": [
-    "Liseuse : lecture en pages (touche le bord droit ou gauche, ou balaye, pour tourner la page) ; le défilement reste disponible dans Aa"
+    "Écrits : la fiche d'un livre (couverture, Lire, Écouter) s'ouvre juste sous le rayon de son cycle, plus en bas de la page"
   ]
 }

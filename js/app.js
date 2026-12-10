@@ -8,7 +8,7 @@
 
 const CLE_STOCKAGE = "maBibliotheque";
 const CLE_UI = "maBibliothequeUI";
-const VERSION_APPLI = "79";   // doit correspondre à version.json
+const VERSION_APPLI = "80";   // doit correspondre à version.json
 
 /* ---------- Outils ---------- */
 
@@ -1011,7 +1011,7 @@ function agir(btn) {
     case "apercu-tranche": apercuTranche(l, +btn.dataset.i || 0); return;
     case "affichage-genre": ui.affichageGenre = btn.dataset.a; sauverUI(); rendre(); return;
     case "affichage-ecrits": ui.affichageEcrits = btn.dataset.a; sauverUI(); rendre(); return;
-    case "choisir-ecrit": ui.ecritChoisi = id; sauverUI(); rendre(); return;
+    case "choisir-ecrit": ui.ecritChoisi = id; sauverUI(); rendre(); requestAnimationFrame(() => document.querySelector(".ecrit-choisi")?.scrollIntoView({ block: "nearest", behavior: "smooth" })); return;
     case "tri-genre": ui.triGenre = btn.dataset.t; sauverUI(); rendre(); return;
     case "ajouter": formulaireLivre({ type: btn.dataset.type }); return;
     case "scanner": scannerLivre(); return;

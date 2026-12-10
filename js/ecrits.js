@@ -96,11 +96,11 @@ function vueEcrits() {
     };
     const univers = parUnivers(ordre);
     const rayons = univers.map(u => enteteUnivers(u) + u.cycles.map(c => `${enteteCycle(c, univers.length < 2 && u.cycles.length < 2)}
-    <div class="biblio-ecrits" style="--h:min(var(--hmax), calc((100vw - 64px) / ${c.livres.reduce((t, e) => t + ratioDos(e), 0).toFixed(3)}))"><div class="dos-rang" role="list">${c.livres.map(dosDe).join("")}</div></div>`).join("")).join("");
+    <div class="biblio-ecrits" style="--h:min(var(--hmax), calc((100vw - 64px) / ${c.livres.reduce((t, e) => t + ratioDos(e), 0).toFixed(3)}))"><div class="dos-rang" role="list">${c.livres.map(dosDe).join("")}</div></div>
+    ${c.livres.includes(choisi) ? `<div class="liste ecrit-choisi">${carteEcrit(choisi, lecture, true)}</div>` : ""}`).join("")).join("");
     return `${bascule}
     ${rayons}
-    <p class="doux petit legende-etagere">Les livres sont rangés dans l'ordre de lecture de chaque cycle. Touche un dos pour le sortir du rayon.</p>
-    <div class="liste">${carteEcrit(choisi, lecture, true)}</div>`;
+    <p class="doux petit legende-etagere">Les livres sont rangés dans l'ordre de lecture de chaque cycle. Touche un dos pour le sortir du rayon : sa fiche s'ouvre juste sous son rayon.</p>`;
   }
   return `
     <p class="intro">Les livres que tu écris avec Claude, à lire ou à écouter comme de vrais livres.</p>
