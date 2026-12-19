@@ -243,6 +243,7 @@ function afficherChapitre(y = 0) {
     <div class="lis-defil">
       <article class="lis-page">
         ${liseuse.c === 0 && e.couverture ? `<img class="lis-couverture" src="${esc(e.couverture)}" onerror="couvEcritKO(this)" alt="Couverture : ${esc(e.titre)}, ${esc(e.auteurs || "")}">` : ""}
+        ${ch.couverture ? `<img class="lis-couverture" src="${esc(ch.couverture)}" onerror="couvEcritKO(this)" alt="Couverture : ${esc(ch.titre)}">` : ""}
         <p class="lis-surtitre">${esc(e.titre)}</p>
         <h2 class="lis-chapitre">${esc(ch.titre).replace(/\s[—–-]\s/, "<br><span>").replace(/$/, ch.titre.match(/\s[—–-]\s/) ? "</span>" : "")}</h2>
         <p class="ornement" aria-hidden="true">❦</p>
@@ -287,15 +288,14 @@ function afficherChapitre(y = 0) {
   const pageCourante = () => Math.max(0, Math.min(nbPages() - 1, Math.round(defil.scrollLeft / (W || 1))));
   // mise en pages : des colonnes de la largeur du texte, une colonne = une page
   const mesure = () => {
-    if (!pagine()) { page.removeAttribute("style"); numPage.textContent = ""; page.querySelector(".lis-couverture")?.removeAttribute("style"); majProgres(); return; }
+    if (!pagine()) { page.removeAttribute("style"); numPage.textContent = ""; page.querySelectorAll(".lis-couverture").forEach(x => x.removeAttribute("style")); majProgres(); return; }
     const taille = parseFloat(getComputedStyle(liseuse.el).getPropertyValue("--taille")) || 19;
     W = defil.clientWidth;
     const H = defil.clientHeight;
     const texteW = Math.min(W - 44, taille * 34);
     const pad = Math.max(0, (W - texteW) / 2);
     page.style.cssText = `height:${H}px;padding-left:${pad}px;padding-right:${pad}px;column-width:${texteW}px;column-gap:${2 * pad}px`;
-    const couv = page.querySelector(".lis-couverture");
-    if (couv) couv.style.cssText = `max-height:${Math.round(H * 0.58)}px;width:auto;max-width:100%`;
+    for (const couv of page.querySelectorAll(".lis-couverture")) couv.style.cssText = `max-height:${Math.round(H * 0.58)}px;width:auto;max-width:100%`;
     // la dernière colonne n'atteint pas le bord : on élargit la page au nombre exact de pages
     page.style.width = nbPages() * W + "px";
     const r = liseuse.r || 0;
