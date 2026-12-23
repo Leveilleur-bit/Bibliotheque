@@ -15,6 +15,7 @@ const ecrits = () => Array.isArray(etat.ecrits) ? etat.ecrits : [];
 /* ---------- Petit Markdown → HTML (paragraphes, italique, gras, citations, séparateurs) ---------- */
 function mdEnHTML(md) {
   const enLigne = t => esc(t)
+    .replace(/~~(.+?)~~/g, "<s>$1</s>")
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*(?!\s)(.+?)\*(?!\*)/g, "$1<em>$2</em>")
     .replace(/\n/g, "<br>");
