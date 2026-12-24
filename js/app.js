@@ -8,7 +8,7 @@
 
 const CLE_STOCKAGE = "maBibliotheque";
 const CLE_UI = "maBibliothequeUI";
-const VERSION_APPLI = "86";   // doit correspondre à version.json
+const VERSION_APPLI = "87";   // doit correspondre à version.json
 
 /* ---------- Outils ---------- */
 
@@ -24,6 +24,7 @@ function lireJSON(cle) { try { const v = localStorage.getItem(cle); return v ? J
 /* Les textes des écrits sont trop lourds pour localStorage (environ 5 Mo) : ils vivent dans IndexedDB. */
 const CLES_LOURDES = ["maBibliotheque", "maBibliothequeAvantSynchro"];
 let promesseBase = null;
+let ecritsPoses = null;   // dernier tableau d'écrits rangé dans IndexedDB
 function base() {
   return promesseBase || (promesseBase = new Promise((ok, ko) => {
     const r = indexedDB.open("maBibliotheque", 1);
@@ -44,7 +45,11 @@ function ecrireJSON(cle, valeur) {
   try {
     if (CLES_LOURDES.includes(cle) && valeur && typeof valeur === "object") {
       const { ecrits, ...leger } = valeur;
-      if (cle === CLES_LOURDES[0] && Array.isArray(ecrits)) idbPoser("ecrits", ecrits).catch(() => toast("Impossible d'enregistrer les écrits sur cet appareil."));
+      // les textes ne sont réécrits que s'ils ont changé, pas à chaque étoile
+      if (cle === CLES_LOURDES[0] && Array.isArray(ecrits) && ecrits !== ecritsPoses) {
+        ecritsPoses = ecrits;
+        idbPoser("ecrits", ecrits).catch(() => { ecritsPoses = null; toast("Impossible d'enregistrer les écrits sur cet appareil."); });
+      }
       localStorage.setItem(cle, JSON.stringify(leger));
       return true;
     }
@@ -85,7 +90,7 @@ function normaliser(d) {
 let etat = normaliser(lireJSON(CLE_STOCKAGE));
 // Les écrits arrivent d'IndexedDB juste après le démarrage ; la synchro les attend.
 const ecritsCharges = idbLire("ecrits").then(e => {
-  if (Array.isArray(e)) etat.ecrits = e;
+  if (Array.isArray(e)) { etat.ecrits = e; ecritsPoses = e; }
   else if (Array.isArray(etat.ecrits)) ecrireJSON(CLE_STOCKAGE, etat); // première fois : on déplace les écrits hors de localStorage
   if (typeof rendre === "function" && document.readyState !== "loading") rendre();
 }).catch(() => {});
@@ -398,6 +403,8 @@ function vueAccueil() {
       <div class="accueil-total">${total}</div>
       <p>${ecoutes} écouté${ecoutes > 1 ? "s" : ""} sur Audible · ${lus} lu${lus > 1 ? "s" : ""} en papier${doublons.length ? `<br><span class="doux petit">${doublons.length} à la fois écouté${doublons.length > 1 ? "s" : ""} et lu${doublons.length > 1 ? "s" : ""}, comptés une fois</span>` : ""}</p>
     </section>
+
+    ${typeof repriseAccueilHTML === "function" ? repriseAccueilHTML() : ""}
 
     <section class="carte accueil-bloc">
       <div class="section-titre"><h2>Par genre</h2><span class="doux petit">tomes compris</span></div>
@@ -760,6 +767,7 @@ function livresGenre(genre) {
 // Liste d'un genre : avec un intertitre par auteur quand on range par auteur
 function listeGenreHTML(livres, messageVide) {
   if (ui.affichageGenre === "etagere") return etagereHTML(livres, messageVide);
+  if (livres.length > 12 && !ui.recherche) return listeReplieeHTML(livres);
   if (!livres.length || ui.triGenre === "titre") return listeHTML(livres, messageVide);
   let html = "", courant = null;
   for (const l of livres) {
@@ -773,6 +781,34 @@ function listeGenreHTML(livres, messageVide) {
     html += carteLivre(l);
   }
   return `<div class="liste">${html}</div>`;
+}
+// Longue liste : un rayon replié par auteur (ou par lettre), avec un accès direct par lettre
+const lettreDe = t => { const c = String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^[^a-z0-9]+/i, "")[0] || "#"; return /[a-z]/i.test(c) ? c.toUpperCase() : "#"; };
+function listeReplieeHTML(livres) {
+  const parTitres = ui.triGenre === "titre";
+  const groupes = new Map();
+  for (const l of livres) {
+    const cle = parTitres ? lettreDe(l.titre) : nomAuteur(l) || "~";
+    if (!groupes.has(cle)) groupes.set(cle, {
+      cle, livres: [],
+      nom: parTitres ? cle : cle === "~" ? "Auteurs divers" : String(l.auteur).split(/,|&/)[0].trim(),
+      lettre: parTitres ? cle : cle === "~" ? "#" : lettreDe(sansParticule(cle))
+    });
+    groupes.get(cle).livres.push(l);
+  }
+  const liste = [...groupes.values()];
+  const lettres = [...new Set(liste.map(g => g.lettre))];
+  const vues = new Set();
+  return `
+    <div class="lettres" role="group" aria-label="Aller à une lettre">${lettres.map(x => `<button data-act="lettre" data-l="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+    <div class="groupes">${liste.map(g => {
+      const id = "groupe-" + ui.vue + "-" + g.cle, ouvert = ouverts.has(id), premiere = !vues.has(g.lettre);
+      vues.add(g.lettre);
+      return `<section class="groupe"${premiere ? ` data-lettre="${esc(g.lettre)}"` : ""}>
+        <button class="groupe-tete" data-act="ouvrir" data-id="${esc(id)}" aria-expanded="${ouvert}"><b>${esc(g.nom)}</b><span class="doux petit">${pluriel(g.livres.length, "fiche")}</span><span class="chevron" aria-hidden="true">▶</span></button>
+        ${ouvert ? `${parTitres || g.cle === "~" ? "" : `<button class="btn-discret" data-act="fiche-auteur" data-nom="${esc(g.cle)}">Fiche de l'auteur ›</button>`}<div class="liste">${g.livres.map(carteLivre).join("")}</div>` : ""}
+      </section>`;
+    }).join("")}</div>`;
 }
 const messageVideGenre = total => ui.recherche ? "Aucun livre ne correspond à ta recherche."
   : total ? "Rien dans ce filtre." : "Aucun livre rangé dans ce genre pour l'instant. Ajoute-en un, ou choisis le genre d'un livre avec « Modifier ».";
@@ -1012,6 +1048,7 @@ function agir(btn) {
     case "affichage-genre": ui.affichageGenre = btn.dataset.a; sauverUI(); rendre(); return;
     case "affichage-ecrits": ui.affichageEcrits = btn.dataset.a; sauverUI(); rendre(); return;
     case "choisir-ecrit": ui.ecritChoisi = id; sauverUI(); rendre(); requestAnimationFrame(() => document.querySelector(".ecrit-choisi")?.scrollIntoView({ block: "nearest", behavior: "smooth" })); return;
+    case "lettre": document.querySelector(`.groupe[data-lettre="${CSS.escape(btn.dataset.l)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }); return;
     case "tri-genre": ui.triGenre = btn.dataset.t; sauverUI(); rendre(); return;
     case "ajouter": formulaireLivre({ type: btn.dataset.type }); return;
     case "scanner": scannerLivre(); return;
@@ -1071,7 +1108,7 @@ function agir(btn) {
 }
 
 function exporter() {
-  const blob = new Blob([JSON.stringify(etat, null, 1)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(etat, (k, v) => k === "_sha" ? undefined : v, 1)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "bibliotheque-" + aujourdhui() + ".json";
@@ -1112,7 +1149,7 @@ async function verifierMiseAJour() {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) await reg.update().catch(() => {});
     }
-    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+    if (window.caches) for (const k of await caches.keys()) if (k.startsWith("ma-bibliotheque-")) await caches.delete(k);   // les images restent
     setTimeout(() => location.reload(), 600);
   } catch (e) { /* hors ligne : on réessaiera */ }
 }

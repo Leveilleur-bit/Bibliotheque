@@ -1,8 +1,11 @@
 {
-  "version": "86",
-  "date": "2026-12-23",
+  "version": "87",
+  "date": "2026-12-24",
   "nouveautes": [
-    "Écrits : Ce que la terre garde, le roman du vampire, avec sa couverture",
-    "Liseuse : les mots raturés s'affichent barrés"
+    "Synchronisation bien plus légère : les textes ne sont téléchargés que s'ils ont changé",
+    "Tes changements et ceux de Claude sont réunis, sans avoir à choisir une version",
+    "Accueil : reprendre ma lecture, avec la position partagée entre les appareils",
+    "Recherche dans tes propres écrits ; auteurs repliés et accès par lettre",
+    "Écrits : les livres seuls partagent un rayon, dos de La Stèle, de La Croix et des prologues d'Arthur"
   ]
 }

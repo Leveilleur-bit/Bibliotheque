@@ -35,8 +35,10 @@ privé `bibliotheque-donnees` (fichier `bibliotheque.json`) :
 - Claude les relit en début de session et y ajoute ses propositions, en
   suivant `CONSIGNES.md` ;
 - chaque appareil garde une copie locale et se synchronise à l'ouverture et
-  après chaque changement. En cas de conflit, l'appli demande quelle version
-  garder ; GitHub conserve l'historique.
+  après chaque changement. Si le téléphone et GitHub ont changé tous les deux,
+  l'appli réunit les changements livre par livre (`fusionnerEtats`) ;
+- le texte de chaque écrit a son fichier, `ecrits/<id>.json`, téléchargé
+  seulement quand il change ; la position de lecture est dans `lecture.json`.
 
 ## Installer
 

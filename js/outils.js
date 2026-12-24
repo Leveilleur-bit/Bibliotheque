@@ -31,23 +31,39 @@ function ouvrirLivre(l) {
   voirFiche(l);
 }
 
+// Mes écrits : titre ou cycle d'abord, puis titres de chapitres (i = numéro du chapitre trouvé, -1 = le livre)
+function chercherEcrits(t) {
+  const livres = [], chapitres = [];
+  for (const e of ecrits()) {
+    if (sansAccents(e.titre).includes(t) || sansAccents(e.cycle || e.serie || "").includes(t)) livres.push({ e, i: -1 });
+    else (e.chapitres || []).forEach((c, i) => { if (sansAccents(c.titre).includes(t)) chapitres.push({ e, i }); });
+  }
+  return livres.concat(chapitres).slice(0, 15);
+}
+
 function rechercheGlobale() {
   ouvrirFenetre(`
     <button class="btn-discret fermer-coin" data-fen-act="fermer" aria-label="Fermer">✕</button>
     <h2>Chercher partout</h2>
     <input id="rg-q" class="recherche" type="search" placeholder="Titre, auteur ou tome…" autocomplete="off" aria-label="Chercher dans toute la bibliothèque">
-    <div id="rg-res" class="rg-res"><p class="doux petit">Papier, audio, idées, envies et titres des tomes.</p></div>`, dlg => {
+    <div id="rg-res" class="rg-res"><p class="doux petit">Papier, audio, idées, envies, titres des tomes, et tes propres écrits.</p></div>`, dlg => {
     const champ = dlg.querySelector("#rg-q"), zone = dlg.querySelector("#rg-res");
     const n = s => sansAccents(s);
+    const consigne = `<p class="doux petit">Papier, audio, idées, envies, titres des tomes, et tes propres écrits.</p>`;
     const majour = () => {
       const q = champ.value.trim();
-      if (q.length < 2) { zone.innerHTML = `<p class="doux petit">Papier, audio, idées, envies et titres des tomes.</p>`; return; }
+      if (q.length < 2) { zone.innerHTML = consigne; return; }
       const t = n(q);
       const res = etat.livres.filter(l => correspond(l, q)).sort((a, b) => {
         const rang = l => n(l.titre).startsWith(t) ? 0 : n(l.titre).includes(t) ? 1 : n(l.auteur).includes(t) ? 2 : 3;
         return rang(a) - rang(b) || parTitre(a, b);
       }).slice(0, 40);
-      zone.innerHTML = res.length ? res.map(l => {
+      const mots = chercherEcrits(t);
+      zone.innerHTML = mots.length + res.length ? mots.map(({ e, i }) => `<button class="rg-ligne" data-fen-act="ecrit" data-id="${esc(e.id)}"${i >= 0 ? ` data-i="${i}"` : ""}>
+            <span class="couv${e.couverture ? "" : " couv-ko"}">${e.couverture ? `<img src="${esc(e.couverture)}" alt="" loading="lazy">` : couvertureMaisonHTML({ id: e.id, titre: e.titre, auteur: e.auteurs })}</span>
+            <span><b>${esc(e.titre)}</b><span class="doux petit">Mon écrit · ${esc(e.cycle || e.serie || "")}</span>
+              ${i >= 0 ? `<span class="rg-tome">${esc(e.chapitres[i].titre)}</span>` : ""}</span>
+          </button>`).join("") + res.map(l => {
         const tome = !n(l.titre).includes(t) && !n(l.auteur).includes(t) ? (l.tomes || []).findIndex(x => n(x.titre).includes(t)) : -1;
         return `<button class="rg-ligne" data-fen-act="ouvrir" data-id="${esc(l.id)}">
             ${couvertureHTML(l)}
@@ -65,6 +81,10 @@ function rechercheGlobale() {
       if (!el) return;
       fermerFenetre();
       if (el.dataset.fenAct === "ouvrir") ouvrirLivre(livre(el.dataset.id));
+      if (el.dataset.fenAct === "ecrit") {
+        if (el.dataset.i) ouvrirLiseuse(el.dataset.id, +el.dataset.i, 0);
+        else { ui.ecritChoisi = el.dataset.id; ouverts.add("ecrit-" + el.dataset.id); allerA("ecrits"); setTimeout(() => document.querySelector(`[data-act][data-id$="${CSS.escape(el.dataset.id)}"]`)?.scrollIntoView({ block: "center" }), 50); }
+      }
     };
     setTimeout(() => champ.focus(), 50);
   });

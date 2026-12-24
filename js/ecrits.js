@@ -15,6 +15,7 @@ const ecrits = () => Array.isArray(etat.ecrits) ? etat.ecrits : [];
 /* ---------- Petit Markdown → HTML (paragraphes, italique, gras, citations, séparateurs) ---------- */
 function mdEnHTML(md) {
   const enLigne = t => esc(t)
+    .replace(/\\([*_~])/g, "$1")   // astérisques échappés par l'export du manuscrit
     .replace(/~~(.+?)~~/g, "<s>$1</s>")
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*(?!\s)(.+?)\*(?!\*)/g, "$1<em>$2</em>")
@@ -68,10 +69,25 @@ function parUnivers(liste) {
   return [...m].map(([nom, livres]) => ({ nom, cycles: parCycles(livres), note: (livres.find(x => x.universNote) || {}).universNote || "" }));
 }
 const enteteUnivers = u => u.nom ? `<div class="univers-tete"><h2 class="univers-titre">${esc(u.nom)}</h2>${u.note ? `<p class="doux petit">${esc(u.note)}</p>` : ""}<p class="doux petit">${pluriel(u.cycles.length, "cycle")}</p></div>` : "";
+// les cycles d'un seul livre qui se suivent partagent un même rayon, sans changer l'ordre
+function rayonner(cycles) {
+  const r = [];
+  for (const c of cycles) {
+    const d = r[r.length - 1];
+    if (c.livres.length === 1 && d && d.seuls && d.livres.length < 6) { d.livres.push(c.livres[0]); d.cycles.push(c); }
+    else r.push({ seuls: c.livres.length === 1, livres: c.livres.slice(), cycles: [c] });
+  }
+  return r;
+}
+const enteteRayon = (r, choisi, seul) => {
+  if (r.cycles.length === 1) return enteteCycle(r.cycles[0], seul);
+  const c = r.cycles.find(x => x.livres.includes(choisi));
+  return `<div class="cycle-tete"><h3 class="cycle-titre">${r.cycles.map(x => esc(x.nom)).join(" <span class=\"doux\">·</span> ")}</h3>${c && c.note ? `<p class="doux petit">${esc(c.note)}</p>` : ""}</div>`;
+};
 const enteteCycle = (c, seul) => seul ? "" : `<div class="cycle-tete"><h3 class="cycle-titre">${esc(c.nom)}</h3>${c.note ? `<p class="doux petit">${esc(c.note)}</p>` : ""}</div>`;
 
 // largeur/hauteur d'un dos, pour que tout un rayon tienne dans l'écran
-const ratioDos = e => !e.dos ? .057 : /fresque/.test(e.dos) ? .075 : /dos-(noyee|cloche|kerlaouen|comptes)/.test(e.dos) ? .057 : .133;
+const ratioDos = e => !e.dos ? .057 : /fresque/.test(e.dos) ? .075 : /dos-(noyee|cloche|kerlaouen|comptes)/.test(e.dos) ? .057 : /dos-prologue/.test(e.dos) ? .0711 : .133;
 
 function vueEcrits() {
   const ordre = ecrits().slice();
@@ -96,8 +112,8 @@ function vueEcrits() {
         : `<button class="dos-ecrit dos-maison${sel}" data-act="choisir-ecrit" data-id="${esc(e.id)}" aria-label="${esc(etiquette)}" aria-pressed="${!!sel}"><span>${esc(e.titre)}</span></button>`;
     };
     const univers = parUnivers(ordre);
-    const rayons = univers.map(u => enteteUnivers(u) + u.cycles.map(c => `${enteteCycle(c, univers.length < 2 && u.cycles.length < 2)}
-    <div class="biblio-ecrits" style="--h:min(var(--hmax), calc((100vw - 64px) / ${c.livres.reduce((t, e) => t + ratioDos(e), 0).toFixed(3)}))"><div class="dos-rang" role="list">${c.livres.map(dosDe).join("")}</div></div>
+    const rayons = univers.map(u => enteteUnivers(u) + rayonner(u.cycles).map(c => `${enteteRayon(c, choisi, univers.length < 2 && u.cycles.length < 2)}
+    <div class="biblio-ecrits${c.seuls ? " rayon-bas" : ""}" style="--h:min(var(--hmax), calc((100vw - 64px) / ${c.livres.reduce((t, e) => t + ratioDos(e), 0).toFixed(3)}))"><div class="dos-rang" role="list">${c.livres.map(dosDe).join("")}</div></div>
     ${c.livres.includes(choisi) ? `<div class="liste ecrit-choisi">${carteEcrit(choisi, lecture, true)}</div>` : ""}`).join("")).join("");
     return `${bascule}
     ${rayons}
@@ -161,6 +177,24 @@ function sommaireEcrit(e) {
       if (el.dataset.fenAct === "chap") ouvrirLiseuse(e.id, +el.dataset.i, 0);
     };
   });
+}
+
+// Accueil : le livre ouvert en dernier, à reprendre d'une touche
+function repriseAccueilHTML() {
+  const pos = lireLecture().pos;
+  const e = ecrits().filter(x => pos[x.id] && pos[x.id].d && (x.chapitres || []).length && !livreFini(x, pos[x.id])).sort((a, b) => pos[b.id].d - pos[a.id].d)[0];
+  if (!e) return "";
+  const p = pos[e.id], n = e.chapitres.length, c = Math.min(p.c || 0, n - 1);
+  return `
+    <section class="carte accueil-bloc">
+      <div class="section-titre"><h2>Reprendre ma lecture</h2><button class="btn-discret" data-act="aller" data-vue="ecrits">Mes écrits ›</button></div>
+      <div class="reprise">
+        ${e.couverture ? `<img src="${esc(e.couverture)}" alt="" onerror="couvEcritKO(this)">` : ""}
+        <div><b>${esc(e.titre)}</b><div class="doux petit">${esc(titreChapitreCourt(e.chapitres[c].titre))} · ${c + 1}/${n}</div>
+          <div class="progression" role="img" aria-label="Chapitre ${c + 1} sur ${n}"><span style="width:${Math.round((c + (p.y || 0)) / n * 100)}%"></span></div></div>
+      </div>
+      <div class="rangee"><button class="btn" data-act="lire-ecrit" data-id="${esc(e.id)}">Reprendre</button><button class="btn-sec" data-act="ecouter-ecrit" data-id="${esc(e.id)}">▶ Écouter</button></div>
+    </section>`;
 }
 
 /* ---------- Liseuse ---------- */
@@ -283,7 +317,7 @@ function afficherChapitre(y = 0) {
   const page = liseuse.el.querySelector(".lis-page");
   const barreProg = liseuse.el.querySelector(".lis-progres span");
   const numPage = liseuse.el.querySelector(".lis-numpage");
-  const pagine = () => liseuse.el.classList.contains("pagine");
+  const pagine = () => !!liseuse && liseuse.el.classList.contains("pagine");
   let attente = null, W = 0;
   const nbPages = () => Math.max(1, Math.ceil((defil.scrollWidth - 2) / (W || defil.clientWidth || 1)));
   const pageCourante = () => Math.max(0, Math.min(nbPages() - 1, Math.round(defil.scrollLeft / (W || 1))));
@@ -316,6 +350,7 @@ function afficherChapitre(y = 0) {
     defil.scrollTo({ left: Math.max(0, Math.floor(x / W)) * W, behavior: "smooth" });
   };
   function majProgres() {
+    if (!liseuse) return;   // fermée entre-temps
     let r;
     if (pagine()) {
       const n = nbPages(), p = pageCourante();
@@ -407,7 +442,11 @@ function fermerLiseuse(sansRendu) {
   liseuse.el.remove();
   liseuse = null;
   document.body.classList.remove("en-lecture");
-  if (!sansRendu && ui.vue === "ecrits") rendre();
+  if (!sansRendu) {
+    // le temps que la dernière position soit notée
+    setTimeout(() => { if (!liseuse && (ui.vue === "ecrits" || ui.vue === "accueil")) rendre(); }, 350);
+    if (typeof planifierLecture === "function") planifierLecture();
+  }
 }
 
 // Bouton « retour » d'Android : ferme la liseuse au lieu de quitter l'appli

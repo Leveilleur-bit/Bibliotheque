@@ -96,11 +96,6 @@ async function ecrireFichier(chemin, base64, message, sha = null, cfg = lireSync
 /* ---------- Cycle de synchronisation ---------- */
 
 const etatEstVierge = () => !etat.livres.length;
-const resume = d => {
-  const l = Array.isArray(d.livres) ? d.livres : [];
-  const n = s => l.filter(x => x.support === s).length;
-  return `${n("audible")} audio, ${n("papier")} papier, ${n("envie")} envies`;
-};
 
 // Résume ce qui a changé, pour un message de commit lisible par Claude
 function messageCommit(avant, apres) {
@@ -118,87 +113,181 @@ function messageCommit(avant, apres) {
   return "Depuis l'appli — " + (parts.join(" ; ") || "mise à jour");
 }
 
-function demanderConflit(distant) {
-  return new Promise(resolve => {
-    let choisi = false;
-    const dlg = document.getElementById("fenetre");
-    dlg.addEventListener("close", () => { if (!choisi) resolve(null); }, { once: true });
-    ouvrirFenetre(`
-      <h2>Deux versions différentes</h2>
-      <p style="margin:0">Ta bibliothèque a changé sur cet appareil <strong>et</strong> sur GitHub (peut-être une mise à jour de Claude). Laquelle garder ?</p>
-      <div class="liste">
-        <div class="carte"><strong>Cet appareil</strong><span class="doux">${esc(resume(etat))}</span></div>
-        <div class="carte"><strong>GitHub</strong><span class="doux">${esc(resume(distant))}</span></div>
-      </div>
-      <p class="doux petit" style="margin:0">La version non choisie est remplacée, mais GitHub garde l'historique de toutes les versions. Si tu gardes GitHub, la version de cet appareil reste récupérable dans les réglages.</p>
-      <div class="actions">
-        <button class="btn-discret" id="cf-plus-tard">Plus tard</button>
-        <button class="btn-sec" id="cf-local">Garder cet appareil</button>
-        <button class="btn" id="cf-distant">Garder GitHub</button>
-      </div>`, fen => {
-      const fin = valeur => { choisi = true; fermerFenetre(); resolve(valeur); };
-      fen.querySelector("#cf-local").addEventListener("click", () => fin("envoyer"));
-      fen.querySelector("#cf-distant").addEventListener("click", () => fin("recevoir"));
-      fen.querySelector("#cf-plus-tard").addEventListener("click", () => fin(null));
-    });
-  });
+/* ---------- Fusion : changements du téléphone + changements de Claude ----------
+   On compare chaque côté à la dernière version commune (« base », rangée dans
+   IndexedDB) : chacun garde ses changements, livre par livre et champ par champ.
+   Si les deux ont touché au même champ, le plus récent l'emporte. */
+const leger = d => { const { ecrits, ...reste } = d; return JSON.parse(JSON.stringify(reste)); };
+const pareil = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function fusionnerChamps(b, l, d, localPlusRecent) {
+  const r = {};
+  for (const k of new Set([...Object.keys(d), ...Object.keys(l)])) {
+    const v = pareil(l[k], d[k]) ? d[k] : pareil(l[k], b[k]) ? d[k] : pareil(d[k], b[k]) ? l[k] : localPlusRecent ? l[k] : d[k];
+    if (v !== undefined) r[k] = v;
+  }
+  return r;
+}
+function fusionnerListes(b, l, d, cle) {
+  const M = t => new Map((t || []).map(x => [cle(x), x]));
+  const mb = M(b), ml = M(l), md = M(d), r = [];
+  for (const [k, xd] of md) {
+    const xl = ml.get(k), xb = mb.get(k);
+    if (xl) r.push(fusionnerChamps(xb || {}, xl, xd, String(xl.maj || "") > String(xd.maj || "")));
+    else if (!xb || !pareil(xb, xd)) r.push(xd);          // ajouté ou modifié là-bas ; sinon, retiré ici
+  }
+  for (const [k, xl] of ml) if (!md.has(k) && (!mb.has(k) || !pareil(mb.get(k), xl))) r.push(xl);
+  return r;
+}
+function fusionnerEtats(base, local, distant) {
+  const b = base || {}, l = leger(local), d = leger(distant);
+  const recent = String(l.modifieLe || "") > String(d.modifieLe || "");
+  const r = fusionnerChamps(b, l, d, recent);
+  r.livres = fusionnerListes(b.livres, l.livres, d.livres, x => x.id);
+  r.exclus = fusionnerListes(b.exclus, l.exclus, d.exclus, x => x.titre + "|" + (x.auteur || ""));
+  r.credits = fusionnerChamps(b.credits || {}, l.credits, d.credits, recent);
+  // un crédit dépensé ici et un crédit ajouté là-bas comptent tous les deux
+  if (b.credits) r.credits.solde = Math.max(0, (d.credits.solde || 0) + (l.credits.solde || 0) - (b.credits.solde || 0));
+  return r;
 }
 
-// Les écrits sont mis à jour par Claude (synchro de nuit), jamais depuis l'appli :
-// avant d'envoyer, on garde donc la version la plus avancée de chacun, sans écraser les chapitres.
-function fusionnerEcrits(distants) {
-  const loc = new Map((Array.isArray(etat.ecrits) ? etat.ecrits : []).map(e => [e.id, e]));
-  const dis = Array.isArray(distants) ? distants : [];
-  const avance = e => [Number(e.docRev) || 0, (e.chapitres || []).length];
-  const date = e => Date.parse(e.maj || "") || 0;
-  const meilleur = (a, b) => { if ((a.lienDoc || "") !== (b.lienDoc || "") && date(a) !== date(b)) return date(b) > date(a) ? b : a; const x = avance(a), y = avance(b); return (y[0] > x[0] || (y[0] === x[0] && y[1] > x[1])) ? b : a; };
-  const res = dis.map(d => (loc.has(d.id) ? meilleur(d, loc.get(d.id)) : d));
-  loc.forEach((e, id) => { if (!dis.some(d => d.id === id)) res.push(e); });
-  return res;
-}
-
-function recevoirDonnees(donnees) {
-  if (!etatEstVierge()) ecrireJSON(CLE_AVANT_SYNCHRO, etat);
-  adopterEtat(donnees);
+/* ---------- Mes écrits : un fichier par livre (ecrits/<id>.json) ----------
+   bibliotheque.json ne porte que la fiche de chaque écrit. GitHub donne une empreinte
+   par fichier : on ne télécharge que les livres dont l'empreinte a changé.
+   L'appli ne modifie jamais ces fichiers. Une fiche qui contient encore ses chapitres
+   (ancien format) est lue telle quelle. */
+async function majEcrits(fiches) {
+  if (!Array.isArray(fiches)) return false;
+  const cfg = lireSynchro();
+  const empreintes = new Map();
+  if (fiches.some(f => !Array.isArray(f.chapitres))) {
+    const r = await github(cheminContenu(cfg, "ecrits"), { permettre404: true }, cfg);
+    if (r) for (const f of await r.json()) empreintes.set(f.name, f.sha);
+  }
+  const ici = new Map((Array.isArray(etat.ecrits) ? etat.ecrits : []).map(e => [e.id, e]));
+  let rates = 0;
+  const res = new Array(fiches.length);
+  const file = fiches.map((f, i) => [f, i]);
+  const ouvrier = async () => {
+    for (let t; (t = file.shift());) {
+      const [f, i] = t, l = ici.get(f.id), sha = empreintes.get(f.id + ".json");
+      if (Array.isArray(f.chapitres)) { res[i] = f; continue; }
+      if (l && (!sha || l._sha === sha)) { res[i] = { ...f, chapitres: l.chapitres || [], _sha: l._sha }; continue; }
+      try {
+        if (!sha) throw new Error("absent");
+        const r = await github(cheminContenu(cfg, "ecrits/" + f.id + ".json"), { headers: { Accept: "application/vnd.github.raw+json" } }, cfg);
+        const j = await r.json();
+        if (!Array.isArray(j.chapitres)) throw new Error("format");
+        res[i] = { ...f, chapitres: j.chapitres, _sha: sha };
+      } catch (e) {
+        rates++;   // on garde l'ancien texte et on réessaiera à la prochaine synchro
+        res[i] = { ...f, chapitres: (l && l.chapitres) || [], _sha: l && l._sha };
+      }
+    }
+  };
+  await Promise.all([1, 2, 3, 4].map(ouvrier));
+  const fiche = e => { const { chapitres, ...x } = e; return x; };
+  const avant = etat.ecrits || [];
+  const change = avant.length !== res.length || res.some((e, i) => !pareil(fiche(e), fiche(avant[i])) || (!e._sha && !pareil(e.chapitres, avant[i].chapitres)));
+  if (change) {
+    etat.ecrits = res;
+    ecrireJSON(CLE_STOCKAGE, etat);
+    if (ui.vue === "ecrits" || ui.vue === "accueil") rendre();
+  }
+  if (rates) toast(pluriel(rates, "livre") + " de tes écrits n'" + (rates > 1 ? "ont" : "a") + " pas pu être mis à jour : je réessaierai.");
+  return change;
 }
 
 async function cycleSynchro() {
   await ecritsCharges;
-  const s = lireSynchro();
-  const distant = await lireFichier(FICHIER_DONNEES);
-  const donneesDistantes = distant ? JSON.parse(distant.texte) : null;
-  const derniere = s.versionSynchro || null;
-  const locale = etat.modifieLe || null;
-  const vierge = etatEstVierge();
-  const changementLocal = !vierge && (locale !== derniere || derniere === null);
-  const versionDistante = donneesDistantes ? donneesDistantes.modifieLe || null : null;
-  const changementDistant = !!donneesDistantes && versionDistante !== derniere;
+  let resultat = "";
+  for (let essai = 0; ; essai++) {
+    const distant = await lireFichier(FICHIER_DONNEES);
+    const brut = distant ? JSON.parse(distant.texte) : null;
+    const dist = brut ? normaliser(brut) : null;
+    let base = await idbLire("base").catch(() => null);
+    // plus aucune attente d'ici à l'envoi : ce que tu touches entre-temps n'est jamais perdu
+    const s = lireSynchro();
+    if (!s) return "à jour";
+    const derniere = s.versionSynchro || null;
+    const vierge = etatEstVierge();
+    const versionDistante = dist ? dist.modifieLe || null : null;
+    const changementLocal = !vierge && (!derniere || etat.modifieLe !== derniere);
+    if (!base && !vierge && derniere && etat.modifieLe === derniere) base = leger(etat);
+    if (base && (base.modifieLe || null) !== derniere) base = null;   // base périmée : fusion sans suppression
+    // on compare aussi le contenu : une mise à jour faite sans toucher à « modifieLe » est vue quand même
+    const changementDistant = !!dist && (!derniere || versionDistante !== derniere || (!!base && !pareil(base, leger(dist))));
 
-  let action;
-  if (!donneesDistantes) action = vierge ? "rien" : "envoyer";
-  else if (vierge) action = "recevoir";
-  else if (!changementLocal && !changementDistant) action = "rien";
-  else if (changementLocal && !changementDistant) action = "envoyer";
-  else if (!changementLocal && changementDistant) action = "recevoir";
-  else if (versionDistante && versionDistante === locale) action = "rien";
-  else action = await demanderConflit(donneesDistantes);
-  if (!action) return "reporté";
+    const retenir = (version, donnees) => { ecrireSynchro({ ...lireSynchro(), versionSynchro: version }); return idbPoser("base", leger(normaliser(donnees))).catch(() => {}); };
 
-  if (action === "recevoir") {
-    recevoirDonnees(donneesDistantes);
-    ecrireSynchro({ ...lireSynchro(), versionSynchro: versionDistante });
-    return "reçu";
+    if (dist && (vierge || (changementDistant && !changementLocal))) {
+      if (!vierge) ecrireJSON(CLE_AVANT_SYNCHRO, etat);
+      adopterEtat({ ...dist, ecrits: etat.ecrits });
+      await retenir(versionDistante, dist);
+      resultat = resultat || "reçu";
+    } else if (changementLocal && versionDistante !== etat.modifieLe) {
+      if (changementDistant) {
+        ecrireJSON(CLE_AVANT_SYNCHRO, etat);
+        const fusion = fusionnerEtats(base, etat, dist);
+        fusion.modifieLe = maintenant();
+        adopterEtat({ ...fusion, ecrits: etat.ecrits });
+        retenir(versionDistante, dist);
+        resultat = "fusionné";
+      }
+      const version = etat.modifieLe;
+      // les fiches d'écrits sont celles de GitHub, reprises telles quelles
+      const envoi = { ...etat, ecrits: brut && Array.isArray(brut.ecrits) ? brut.ecrits : (etat.ecrits || []).map(({ _sha, ...e }) => e) };
+      const texte = JSON.stringify(envoi, null, 1);
+      try { await ecrireFichier(FICHIER_DONNEES, texteVersBase64(texte), messageCommit(dist, envoi), distant ? distant.sha : null); }
+      catch (e) {
+        // GitHub a changé pendant l'envoi : on relit et on refait la fusion
+        if (essai < 3 && /github-(409|422)/.test(e.message)) continue;
+        throw e;
+      }
+      await retenir(version, JSON.parse(texte));
+      resultat = resultat || "envoyé";
+    } else if (dist) await retenir(versionDistante, dist);
+
+    if (brut && await majEcrits(brut.ecrits)) resultat = resultat || "reçu";
+    if (etat.modifieLe !== (lireSynchro() || {}).versionSynchro && essai < 3 && etat.modifieLe && dist) continue;   // touché pendant l'échange
+    return resultat || "à jour";
   }
-  if (action === "envoyer") {
-    if (!etat.modifieLe) { etat.modifieLe = new Date().toISOString(); ecrireJSON(CLE_STOCKAGE, etat); }
-    if (donneesDistantes && Array.isArray(donneesDistantes.ecrits)) { etat.ecrits = fusionnerEcrits(donneesDistantes.ecrits); ecrireJSON(CLE_STOCKAGE, etat); }
-    const version = etat.modifieLe;
-    await ecrireFichier(FICHIER_DONNEES, texteVersBase64(JSON.stringify(etat, null, 1)), messageCommit(donneesDistantes, etat), distant ? distant.sha : null);
-    ecrireSynchro({ ...lireSynchro(), versionSynchro: version });
-    return "envoyé";
-  }
-  if (donneesDistantes) ecrireSynchro({ ...lireSynchro(), versionSynchro: versionDistante || locale });
-  return "à jour";
+}
+
+/* ---------- Position de lecture, partagée entre les appareils (lecture.json) ----------
+   Pour chaque livre, la position la plus récente l'emporte. */
+const FICHIER_LECTURE = "lecture.json";
+let minuterieLecture = null, lectureEnCours = false;
+const canonique = p => JSON.stringify(Object.keys(p).sort().map(k => [k, ...["c", "y", "p", "d", "fini"].map(x => p[k][x] ?? null)]));
+
+async function synchroLecture() {
+  if (!synchroActive() || lectureEnCours) return;
+  lectureEnCours = true;
+  try {
+    for (let essai = 0; essai < 3; essai++) {
+      const f = await lireFichier(FICHIER_LECTURE);
+      let la = {};
+      try { la = (f && JSON.parse(f.texte).pos) || {}; } catch (e) { /* fichier abîmé : on repart d'ici */ }
+      const l = lireLecture(), ici = l.pos || {}, res = { ...la };
+      for (const id of Object.keys(ici)) if (!la[id] || (ici[id].d || 0) >= (la[id].d || 0)) res[id] = ici[id];
+      if (canonique(res) !== canonique(ici)) {
+        // le livre ouvert à l'écran garde sa position
+        if (typeof liseuse !== "undefined" && liseuse && ici[liseuse.id]) l.pos = { ...res, [liseuse.id]: ici[liseuse.id] };
+        else l.pos = res;
+        ecrireLecture(l);
+        if (!(typeof liseuse !== "undefined" && liseuse) && (ui.vue === "ecrits" || ui.vue === "accueil")) rendre();
+      }
+      if (canonique(res) === canonique(la)) return;
+      try { await ecrireFichier(FICHIER_LECTURE, texteVersBase64(JSON.stringify({ pos: res }, null, 1)), "Position de lecture", f ? f.sha : null); return; }
+      catch (e) { if (!/github-(409|422)/.test(e.message)) throw e; }
+    }
+  } catch (e) { /* hors ligne : ce sera pour la prochaine fois */ }
+  finally { lectureEnCours = false; }
+}
+function planifierLecture() {
+  if (!synchroActive()) return;
+  clearTimeout(minuterieLecture);
+  minuterieLecture = setTimeout(synchroLecture, 1500);
 }
 
 function messageErreur(e) {
@@ -221,10 +310,11 @@ async function synchroniser({ manuel = false } = {}) {
   definirStatut("encours");
   try {
     const resultat = await cycleSynchro();
-    if (resultat === "reporté") { definirStatut("attente", "Conflit non résolu : touche pour choisir."); return; }
     ecrireSynchro({ ...lireSynchro(), derniereSynchro: new Date().toISOString() });
     definirStatut("ok");
-    if (manuel) toast(resultat === "reçu" ? "Bibliothèque mise à jour depuis GitHub." : resultat === "envoyé" ? "Changements envoyés sur GitHub." : "Déjà à jour.");
+    synchroLecture();
+    if (resultat === "fusionné") toast("Tes changements et ceux de GitHub ont été réunis.");
+    else if (manuel) toast(resultat === "reçu" ? "Bibliothèque mise à jour depuis GitHub." : resultat === "envoyé" ? "Changements envoyés sur GitHub." : "Déjà à jour.");
     else if (resultat === "reçu") toast("Bibliothèque mise à jour depuis GitHub.");
   } catch (e) {
     definirStatut("erreur", messageErreur(e));
@@ -365,6 +455,7 @@ document.addEventListener("DOMContentLoaded", () => {
   majBoutonSynchro();
   if (synchroActive()) ecritsCharges.then(() => setTimeout(() => synchroniser(), 300));
   document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && liseuse) synchroLecture();
     if (document.visibilityState === "visible" && synchroActive() && Date.now() - syncEtat.dernierEssai > 60000) synchroniser();
   });
 });
