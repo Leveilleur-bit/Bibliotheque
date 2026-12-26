@@ -87,7 +87,7 @@ const enteteRayon = (r, choisi, seul) => {
 const enteteCycle = (c, seul) => seul ? "" : `<div class="cycle-tete"><h3 class="cycle-titre">${esc(c.nom)}</h3>${c.note ? `<p class="doux petit">${esc(c.note)}</p>` : ""}</div>`;
 
 // largeur/hauteur d'un dos, pour que tout un rayon tienne dans l'écran
-const ratioDos = e => !e.dos ? .057 : /fresque/.test(e.dos) ? .075 : /dos-mot-pour-mot-\d-p/.test(e.dos) ? .167 : /dos-(noyee|cloche|kerlaouen|comptes)/.test(e.dos) ? .057 : /dos-prologue/.test(e.dos) ? .0711 : .133;
+const ratioDos = e => !e.dos ? .057 : /fresque/.test(e.dos) ? .075 : /dos-(mot-pour-mot|royaumes)-\d-p/.test(e.dos) ? .167 : /dos-(noyee|cloche|kerlaouen|comptes)/.test(e.dos) ? .057 : /dos-prologue/.test(e.dos) ? .0711 : .133;
 
 function vueEcrits() {
   const ordre = ecrits().slice();
