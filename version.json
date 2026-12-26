@@ -1,8 +1,8 @@
 {
-  "version": "93",
+  "version": "94",
   "date": "2026-12-26",
   "nouveautes": [
-    "Écrits : chaque dos porte « Chroniques d'Ambroise » et le nom de son cycle",
-    "Mot pour mot : couvertures des tomes II à IV, chaque tome porte son titre"
+    "Écrits : dans chaque cycle, les titres des dos ont la même taille et sont mieux centrés",
+    "Écrits : chaque dos porte « Chroniques d'Ambroise » et le nom de son cycle"
   ]
 }
